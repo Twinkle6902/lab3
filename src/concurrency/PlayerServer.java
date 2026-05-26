@@ -2,10 +2,12 @@ package concurrency;
 
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
 
 public class PlayerServer implements Runnable {
     private final BlockingQueue<CommandRequest> requestQueue;
     private volatile boolean isRunning;
+    private volatile boolean clientsFinished = false;
 
     public PlayerServer() {
         this.requestQueue = new LinkedBlockingQueue<>();
@@ -22,27 +24,39 @@ public class PlayerServer implements Runnable {
         }
     }
 
+    public void stopAccepting() {
+        clientsFinished = true;
+    }
+
     public void stopServer() {
         isRunning = false;
     }
 
     @Override
     public void run() {
-        System.out.println("[СЕРВЕР] Запущен и готов к обработке команд.");
+        System.out.println("[СЕРВЕР] Запущен");
 
-        while (isRunning || !requestQueue.isEmpty()) {
+        while (true) {
+
             try {
-                CommandRequest request = requestQueue.poll(500, java.util.concurrent.TimeUnit.MILLISECONDS);
+                CommandRequest request =
+                        requestQueue.poll(500, TimeUnit.MILLISECONDS);
 
                 if (request != null) {
                     processRequest(request);
                 }
+
+                if (clientsFinished && requestQueue.isEmpty()) {
+                    break;
+                }
+
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
-                System.out.println("[СЕРВЕР] Работа прервана.");
+                break;
             }
         }
-        System.out.println("[СЕРВЕР] Остановлен. Все запланированные запросы обработаны.");
+
+        System.out.println("[СЕРВЕР] Завершил обработку всех запросов");
     }
 
     private void processRequest(CommandRequest request) {
