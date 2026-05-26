@@ -14,22 +14,29 @@ public class Main {
     public static void main(String[] args) {
 
         Scanner scanner = new Scanner(System.in);
+        int globalRequestId = 1;
 
         Playlist rootPlaylist = new Playlist("Main");
         Playlist currentPlaylist = rootPlaylist;
-
-        Player player = new Player();
-        player.setState(new StoppedState());
-        player.setStrategy(new SequentialStrategy());
-
-        player.setTracks(currentPlaylist.getAllTracks());
 
         PlayerServer server = new PlayerServer();
         Thread serverThread = new Thread(server, "Server-Thread");
         serverThread.start();
 
-        int globalRequestId = 1; // Счетчик запросов
+        Player player = new Player();
+        player.setState(new StoppedState());
+        player.setStrategy(new SequentialStrategy());
 
+        server.addRequest(
+                new CommandRequest(
+                        globalRequestId++,
+                        "Локальный (Вы)",
+                        new SetTracksCommand(
+                                player,
+                                currentPlaylist.getAllTracks()
+                        )
+                )
+        );
 
         boolean running = true;
 
@@ -111,7 +118,16 @@ public class Main {
 
                     target.add(new TrackLeaf(track));
 
-                    player.setTracks(currentPlaylist.getAllTracks());
+                    server.addRequest(
+                            new CommandRequest(
+                                    globalRequestId++,
+                                    "Локальный (Вы)",
+                                    new SetTracksCommand(
+                                            player,
+                                            currentPlaylist.getAllTracks()
+                                    )
+                            )
+                    );
                     System.out.println("Трек успешно добавлен");
                     break;
 
@@ -131,7 +147,12 @@ public class Main {
                     }
 
                     currentPlaylist = selected;
-                    player.setTracks(currentPlaylist.getAllTracks());
+                    server.addRequest(
+                            new CommandRequest(globalRequestId++, "Локальный (Вы)",
+                                    new SetTracksCommand(player, currentPlaylist.getAllTracks()
+                                    )
+                            )
+                    );
                     System.out.println("Переключено на плейлист: " + selectedName);
                     break;
 
@@ -152,28 +173,72 @@ public class Main {
                     break;
 
                 case 11:
-                    player.setStrategy(new SequentialStrategy());
+                    server.addRequest(
+                            new CommandRequest(
+                                    globalRequestId++,
+                                    "Локальный (Вы)",
+                                    new SetStrategyCommand(
+                                            player,
+                                            new SequentialStrategy()
+                                    )
+                            )
+                    );
                     System.out.println("Режим: Последовательно");
                     break;
 
                 case 12:
-                    player.setStrategy(new RandomStrategy());
+                    server.addRequest(
+                            new CommandRequest(
+                                    globalRequestId++,
+                                    "Локальный (Вы)",
+                                    new SetStrategyCommand(
+                                            player,
+                                            new RandomStrategy()
+                                    )
+                            )
+                    );
                     System.out.println("Режим: Случайно");
                     break;
 
                 case 13:
-                    player.setStrategy(new RepeatOneStrategy());
+                    server.addRequest(
+                            new CommandRequest(
+                                    globalRequestId++,
+                                    "Локальный (Вы)",
+                                    new SetStrategyCommand(
+                                            player,
+                                            new RepeatOneStrategy()
+                                    )
+                            )
+                    );
                     System.out.println("Режим: Повтор одного трека");
                     break;
 
                 case 14:
-                    player.setStrategy(new RepeatAllStrategy());
+                    server.addRequest(
+                            new CommandRequest(
+                                    globalRequestId++,
+                                    "Локальный (Вы)",
+                                    new SetStrategyCommand(
+                                            player,
+                                            new RepeatAllStrategy()
+                                    )
+                            )
+                    );
                     System.out.println("Режим: Повтор плейлиста");
                     break;
 
                 case 15:
-                    player.setSortStrategy(new SortByDuration());
-                    player.sortCurrentPlaylist();
+                    server.addRequest(
+                            new CommandRequest(
+                                    globalRequestId++,
+                                    "Локальный (Вы)",
+                                    new SortCommand(
+                                            player,
+                                            new SortByDuration()
+                                    )
+                            )
+                    );
                     System.out.println("\nОтсортированные треки в текущем плейлисте:");
                     for (Track t : currentPlaylist.getAllTracks()) {
                         System.out.println(t.getTitle() + " [" + t.getDuration() + " сек]");
@@ -183,17 +248,19 @@ public class Main {
                 case 16:
                     System.out.println("\nЗапуск многопоточной симуляции");
 
-                    PlayerServer simServer = new PlayerServer();
-                    Thread simServerThread = new Thread(simServer, "Server-Thread");
-                    simServerThread.start();
-
                     List<Thread> clientThreads = new ArrayList<>();
+
                     int numberOfClients = 3;
                     int requestsPerClient = 4;
 
                     for (int i = 1; i <= numberOfClients; i++) {
-                        RemoteClient client = new RemoteClient("Бот-" + i, simServer, player, requestsPerClient);
-                        Thread clientThread = new Thread(client, "Client-" + i + "-Thread");
+
+                        RemoteClient client =
+                                new RemoteClient("Бот-" + i, server, player, requestsPerClient);
+
+                        Thread clientThread =
+                                new Thread(client, "Client-" + i);
+
                         clientThreads.add(clientThread);
                         clientThread.start();
                     }
@@ -206,17 +273,18 @@ public class Main {
                         }
                     }
 
-                    System.out.println("\n[MAIN] Все клиенты завершили отправку запросов.");
+                    System.out.println("[MAIN] Все клиенты завершили отправку запросов.");
 
-                    simServer.stopServer();
+                    server.stopAccepting();
 
                     try {
-                        simServerThread.join();
+                        serverThread.join();
                     } catch (InterruptedException e) {
                         Thread.currentThread().interrupt();
                     }
 
-                    System.out.println("Симуляция успешно завершена без таймеров");
+                    System.out.println("[MAIN] Сервер полностью завершил обработку.");
+
                     break;
 
                 case 0:
