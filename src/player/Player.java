@@ -7,6 +7,8 @@ import strategy.PlayStrategy;
 import state.PlayerState;
 import sort.TrackSortStrategy;
 
+import java.util.ArrayList;
+
 public class Player {
     private PlayerState state;
     private PlayStrategy strategy;
@@ -14,44 +16,60 @@ public class Player {
     private int currentIndex;
     private TrackSortStrategy sortStrategy;
 
-    public void play() {
+    public synchronized void play() {
         state.play(this);
     }
 
-    public void next() {
+    public synchronized void next() {
+
+        if (tracks == null || tracks.isEmpty()) {
+            System.out.println("Плейлист пуст");
+            return;
+        }
+
         Track nextTrack = strategy.next(tracks, currentIndex);
+
+        if (nextTrack == null) {
+            return;
+        }
+
         currentIndex = tracks.indexOf(nextTrack);
-        System.out.println("Сейчас играет: " + nextTrack.getTitle());
+
+        System.out.println("Сейчас играет: "
+                + nextTrack.getTitle());
     }
 
-    public void setTracks(List<Track> tracks) {
-        this.tracks = tracks;
-        this.currentIndex = 0;
+    public synchronized void setTracks(List<Track> tracks) {
+
+        this.tracks = new ArrayList<>(tracks);
+
+        currentIndex = 0;
     }
 
-    public void setState(PlayerState state) {
+    public synchronized void setState(PlayerState state) {
         this.state = state;
     }
 
-    public void setStrategy(PlayStrategy strategy) {
+    public synchronized void setStrategy(PlayStrategy strategy) {
         this.strategy = strategy;
     }
 
-    public void setSortStrategy(TrackSortStrategy sortStrategy) {
+    public synchronized void setSortStrategy(TrackSortStrategy sortStrategy) {
         this.sortStrategy = sortStrategy;
     }
 
-    public void pause() {
+    public synchronized void pause() {
         state.pause(this);
     }
 
-    public void stop() {
+    public synchronized void stop() {
         state.stop(this);
     }
 
-    public void previous() {
+    public synchronized void previous() {
 
-        if (tracks.isEmpty()) {
+        if (tracks == null || tracks.isEmpty()) {
+            System.out.println("Плейлист пуст");
             return;
         }
 
@@ -66,7 +84,7 @@ public class Player {
         System.out.println("Сейчас играет: " + track.getTitle());
     }
 
-    public void sortCurrentPlaylist() {
+    public synchronized void sortCurrentPlaylist() {
         if (sortStrategy == null) return;
 
         sortStrategy.sort(tracks);
